@@ -1,156 +1,123 @@
-# Kalman-Filter-Library
+# Kalman Filter Library
 
-[![Language](https://img.shields.io/badge/C++17-%2300599C?style=flat-square&logo=c%2B%2B&logoColor=white)](https://github.com/skytruong90/Kalman-Filter-Library)
-[![Domain](https://img.shields.io/badge/Domain-GNC_Navigation-red?style=flat-square)](https://github.com/skytruong90/Kalman-Filter-Library)
-[![Type](https://img.shields.io/badge/Type-State_Estimation-00C8FF?style=flat-square)](https://github.com/skytruong90/Kalman-Filter-Library)
-[![Status](https://img.shields.io/badge/Status-Active-00FF88?style=flat-square)](https://github.com/skytruong90/Kalman-Filter-Library)
+![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white) ![CMake](https://img.shields.io/badge/Build-CMake-064F8C?logo=cmake&logoColor=white) ![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)
 
-## Project Overview
+A dependency-free C++17 state-estimation library focused on a reusable **constant-velocity Kalman filter** and a compact **extended Kalman filter** example. It includes innovation statistics, measurement gating, covariance tracking, deterministic synthetic data, CSV output, tests, and plotting support.
 
-A C++17 library implementing Linear Kalman Filter (KF), Extended Kalman Filter (EKF), and Unscented Kalman Filter (UKF) for state estimation in missile GNC and navigation systems. Designed for integration into 6DOF simulation environments and real-time embedded defense applications.
+> Public educational navigation/state-estimation project. All examples use generic synthetic motion and noise; this is not certified navigation software.
 
----
+<p align="center"><img src="assets/kalman-preview.svg" width="900" alt="Kalman filter state-estimation preview"></p>
 
-## Project Structure
+## Implemented filters
 
-```bash
-Kalman-Filter-Library/
-├── include/
-│   ├── KalmanFilter.hpp
-│   ├── ExtendedKalmanFilter.hpp
-│   ├── UnscentedKalmanFilter.hpp
-│   └── FilterUtils.hpp
-├── src/
-│   ├── KalmanFilter.cpp
-│   ├── ExtendedKalmanFilter.cpp
-│   └── UnscentedKalmanFilter.cpp
-├── tests/
-│   ├── test_kf.cpp
-│   ├── test_ekf.cpp
-│   └── test_ukf.cpp
-├── examples/
-│   ├── missile_nav_example.cpp
-│   └── attitude_estimation_example.cpp
-├── CMakeLists.txt
-├── .gitignore
-└── README.md
+### Linear constant-velocity KF
+
+State:
+
+```text
+x = [position, velocity]
 ```
 
----
+Measurement:
 
-## Features
-
-- **Linear Kalman Filter** — Optimal state estimation for linear systems with Gaussian noise.
-- **Extended Kalman Filter (EKF)** — Nonlinear state estimation via first-order Taylor series linearization — ideal for missile navigation.
-- **Unscented Kalman Filter (UKF)** — Sigma-point based nonlinear estimation for highly nonlinear dynamics.
-- **Modular Design** — Template-based implementation supports arbitrary state and measurement dimensions.
-- **Unit Tested** — Full test suite validating filter convergence and numerical stability.
-
----
-
-## Filter Implementations
-
-### Extended Kalman Filter
-
-```cpp
-// ExtendedKalmanFilter.hpp
-template<int StateDim, int MeasDim>
-class ExtendedKalmanFilter {
-public:
-    using StateVec = Eigen::Matrix<double, StateDim, 1>;
-    using StateMat = Eigen::Matrix<double, StateDim, StateDim>;
-    using MeasVec  = Eigen::Matrix<double, MeasDim, 1>;
-    using MeasMat  = Eigen::Matrix<double, MeasDim, StateDim>;
-
-    ExtendedKalmanFilter(const StateVec& x0, const StateMat& P0,
-                          const StateMat& Q, const Eigen::Matrix<double, MeasDim, MeasDim>& R);
-
-    // Predict step — propagate state and covariance
-    void predict(std::function<StateVec(const StateVec&, double)> f,
-                 std::function<StateMat(const StateVec&)> jacobianF,
-                 double dt);
-
-    // Update step — incorporate measurement
-    void update(const MeasVec& z,
-                std::function<MeasVec(const StateVec&)> h,
-                std::function<MeasMat(const StateVec&)> jacobianH);
-
-    StateVec getState()      const { return x_; }
-    StateMat getCovariance() const { return P_; }
-
-private:
-    StateVec x_;   // State estimate
-    StateMat P_;   // Covariance matrix
-    StateMat Q_;   // Process noise
-    Eigen::Matrix<double, MeasDim, MeasDim> R_;  // Measurement noise
-};
+```text
+z = position + noise
 ```
 
-### Missile Navigation Example
+The library performs predict/update steps, propagates a 2×2 covariance matrix, exposes the innovation and normalized innovation squared (NIS), and can reject measurements above a configurable NIS gate.
 
-```cpp
-// examples/missile_nav_example.cpp
-// State: [x, y, z, vx, vy, vz, roll, pitch, yaw] — 9 states
-// Measurement: [ax, ay, az, gx, gy, gz] — 6 IMU measurements
+### Extended range EKF
 
-ExtendedKalmanFilter<9, 6> navFilter(x0, P0, Q, R);
+The EKF example uses the same 1-D position/velocity state but a nonlinear range measurement:
 
-for (double t = 0; t < simTime; t += dt) {
-    // IMU measurement
-    MeasVec imuMeas = imu.getMeasurement();
-
-    // Predict
-    navFilter.predict(missiledynamics, jacobianDynamics, dt);
-
-    // Update with IMU
-    navFilter.update(imuMeas, imuModel, jacobianImu);
-
-    // Get state estimate
-    StateVec navState = navFilter.getState();
-}
+```text
+z = sqrt(position² + sensor_offset²)
 ```
 
----
+The update linearizes the measurement function around the current state and applies the same covariance/innovation machinery.
 
-## Getting Started
+## Architecture
+
+```mermaid
+flowchart LR
+    T[Synthetic truth] --> M[Noisy measurement]
+    P[Motion model] --> K[Predict]
+    K --> U[Innovation + NIS gate]
+    M --> U
+    U --> E[State estimate]
+    E --> P
+    E --> C[CSV / RMSE report]
+```
+
+## Build and test
 
 ```bash
 git clone https://github.com/skytruong90/Kalman-Filter-Library.git
 cd Kalman-Filter-Library
-mkdir build && cd build
-cmake ..
-make -j4
-
-# Run tests
-./tests/test_ekf
-./tests/test_ukf
-
-# Run example
-./examples/missile_nav_example
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
 ```
 
----
+Run the tracking example:
 
-## Technical Background
+```bash
+./build/kalman_example --steps 300 --output artifacts/kalman.csv
+```
 
-| Filter | Use Case | Complexity |
-|--------|---------|------------|
-| Linear KF | Linear systems, constant velocity | Low |
-| EKF | Missile GNC, attitude estimation | Medium |
-| UKF | Highly nonlinear reentry dynamics | High |
+Windows Visual Studio generator:
 
----
+```powershell
+cmake -S . -B build
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+.\build\Release\kalman_example.exe --steps 300 --output artifacts\kalman.csv
+```
 
-## Future Enhancements
+## Plot the result
 
-- **Particle Filter** — Non-Gaussian state estimation for highly nonlinear/non-Gaussian problems.
-- **Adaptive Noise Estimation** — Online Q/R tuning for varying flight conditions.
-- **Real-Time Optimization** — SIMD vectorization for embedded deployment.
+```bash
+python -m pip install matplotlib
+python examples/plot_estimate.py artifacts/kalman.csv --output artifacts/kalman.png
+```
 
----
+## Library usage
 
-<div align="center">
+```cpp
+#include "kalman/constant_velocity.hpp"
 
-[![View Repository](https://img.shields.io/badge/View_Repository-%E2%86%97-00C8FF?style=for-the-badge&labelColor=050A0F)](https://github.com/skytruong90/Kalman-Filter-Library)
+kalman::ConstantVelocityKF filter;
+filter.initialize(0.0, 10.0, 25.0, 4.0);
 
-</div>
+filter.predict(0.1, 0.8);      // dt, acceleration-process sigma
+const auto update = filter.update(1.2, 9.0, 9.21); // z, measurement variance, NIS gate
+
+auto state = filter.state();
+```
+
+## Tests
+
+The CTest suite checks:
+
+- covariance symmetry and positivity
+- state prediction under constant velocity
+- convergence with noisy measurements
+- NIS outlier rejection
+- deterministic synthetic example behavior
+- finite EKF updates for nonlinear range measurements
+
+## What I learned / demonstrated
+
+- how covariance quantifies confidence instead of only producing a best estimate
+- how process noise and measurement noise trade responsiveness against smoothness
+- how innovation statistics can detect inconsistent measurements
+- why nonlinear measurement models require Jacobian linearization in an EKF
+- how deterministic simulation data makes estimator regressions easy to reproduce
+
+## Limitations
+
+This compact library intentionally uses a fixed two-state kinematic model and scalar measurements. Production navigation filters generally use larger state vectors, matrix libraries, bias states, asynchronous sensors, numerical conditioning checks, and validated process/measurement models.
+
+## License
+
+MIT.
