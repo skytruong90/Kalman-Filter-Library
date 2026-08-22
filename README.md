@@ -117,7 +117,3 @@ The CTest suite checks:
 ## Limitations
 
 This compact library intentionally uses a fixed two-state kinematic model and scalar measurements. Production navigation filters generally use larger state vectors, matrix libraries, bias states, asynchronous sensors, numerical conditioning checks, and validated process/measurement models.
-
-## License
-
-MIT.
